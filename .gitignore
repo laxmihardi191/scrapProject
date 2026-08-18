@@ -1,0 +1,36 @@
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# XAMPP / local development
+xampp/
+mysql/
+phpmyadmin/
+
+# Database files / dumps
+*.sql
+*.sql.gz
+
+# Logs
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+
+# Temporary files
+*.tmp
+*.temp
+
+# PHP Composer
+/vendor/
+
+# Uploaded/generated files
+uploads/*
+storage/logs/*
