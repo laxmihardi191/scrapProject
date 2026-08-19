@@ -154,9 +154,82 @@ function initializePOApprovalSchema(): void
     }
 }
 
+function initializeProcurementWorkflowSchema(): void
+{
+    $conn = getDbConnection();
+    if (!$conn) {
+        return;
+    }
+
+    $conn->query("CREATE TABLE IF NOT EXISTS purchase_quote_requests (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        request_no VARCHAR(50) NOT NULL UNIQUE,
+        requested_date DATE NOT NULL,
+        required_date DATE DEFAULT NULL,
+        status ENUM('draft','sent','received','awarded','cancelled') NOT NULL DEFAULT 'draft',
+        notes TEXT,
+        created_by INT DEFAULT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (created_by) REFERENCES users(id)
+    ) ENGINE=InnoDB");
+
+    $conn->query("CREATE TABLE IF NOT EXISTS purchase_quote_items (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        request_id INT NOT NULL,
+        product_id INT DEFAULT NULL,
+        description VARCHAR(255) DEFAULT NULL,
+        quantity DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+        FOREIGN KEY (request_id) REFERENCES purchase_quote_requests(id) ON DELETE CASCADE,
+        FOREIGN KEY (product_id) REFERENCES products(id)
+    ) ENGINE=InnoDB");
+
+    $conn->query("CREATE TABLE IF NOT EXISTS purchase_quote_suppliers (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        request_id INT NOT NULL,
+        supplier_id INT NOT NULL,
+        response_status ENUM('invited','responded','declined') NOT NULL DEFAULT 'invited',
+        quoted_total DECIMAL(12,2) DEFAULT NULL,
+        quote_notes TEXT,
+        responded_at TIMESTAMP NULL,
+        FOREIGN KEY (request_id) REFERENCES purchase_quote_requests(id) ON DELETE CASCADE,
+        FOREIGN KEY (supplier_id) REFERENCES suppliers(id),
+        UNIQUE KEY request_supplier (request_id, supplier_id)
+    ) ENGINE=InnoDB");
+
+    $conn->query("CREATE TABLE IF NOT EXISTS goods_receipts (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        grn_number VARCHAR(50) NOT NULL UNIQUE,
+        po_id INT NOT NULL,
+        receipt_date DATE NOT NULL,
+        status ENUM('pending_approval','approved','rejected') NOT NULL DEFAULT 'pending_approval',
+        notes TEXT,
+        received_by INT DEFAULT NULL,
+        approved_by INT DEFAULT NULL,
+        approved_at TIMESTAMP NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (po_id) REFERENCES purchase_orders(id),
+        FOREIGN KEY (received_by) REFERENCES users(id),
+        FOREIGN KEY (approved_by) REFERENCES users(id)
+    ) ENGINE=InnoDB");
+
+    $conn->query("CREATE TABLE IF NOT EXISTS goods_receipt_items (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        grn_id INT NOT NULL,
+        po_item_id INT NOT NULL,
+        product_id INT DEFAULT NULL,
+        ordered_quantity DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+        accepted_quantity DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+        rejected_quantity DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+        FOREIGN KEY (grn_id) REFERENCES goods_receipts(id) ON DELETE CASCADE,
+        FOREIGN KEY (po_item_id) REFERENCES purchase_order_items(id),
+        FOREIGN KEY (product_id) REFERENCES products(id)
+    ) ENGINE=InnoDB");
+}
+
 initializeAccessSchema();
 initializeEmployeePayrollSchema();
 initializePOApprovalSchema();
+initializeProcurementWorkflowSchema();
 
 function ensureDefaultRoles(): void
 {

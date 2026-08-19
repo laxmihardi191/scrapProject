@@ -210,6 +210,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $poDate = trim((string) ($_POST['po_date'] ?? ''));
     $deliveryDate = trim((string) ($_POST['delivery_date'] ?? ''));
     $status = trim((string) ($_POST['status'] ?? 'draft'));
+    if ($status === 'received') {
+        $status = 'confirmed';
+    }
     $notes = trim((string) ($_POST['notes'] ?? ''));
     $items = $_POST['items'] ?? [];
 
@@ -402,7 +405,6 @@ if ($products) {
                             <select id="status" name="status">
                                 <option value="draft" <?= ($order && $order['status'] === 'draft' ? 'selected' : '') ?>>Draft</option>
                                 <option value="confirmed" <?= ($order && $order['status'] === 'confirmed' ? 'selected' : '') ?>>Confirmed</option>
-                                <option value="received" <?= ($order && $order['status'] === 'received' ? 'selected' : '') ?>>Received</option>
                                 <option value="cancelled" <?= ($order && $order['status'] === 'cancelled' ? 'selected' : '') ?>>Cancelled</option>
                             </select>
                         </div>
