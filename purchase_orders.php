@@ -250,7 +250,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($orderId > 0) {
         $stmt = $conn->prepare('UPDATE purchase_orders SET po_number = ?, supplier_id = ?, po_date = ?, delivery_date = ?, total_amount = ?, status = ?, notes = ? WHERE id = ?');
-        $stmt->bind_param('sisdssi', $poNumber, $supplierIdPost, $poDate, $deliveryDate, $lineTotalSum, $status, $notes, $orderId);
+        $stmt->bind_param('sissdssi', $poNumber, $supplierIdPost, $poDate, $deliveryDate, $lineTotalSum, $status, $notes, $orderId);
         $stmt->execute();
         $targetId = $orderId;
         flashMessage('success', 'Purchase Order updated successfully.');

@@ -224,6 +224,14 @@ function initializeProcurementWorkflowSchema(): void
         FOREIGN KEY (po_item_id) REFERENCES purchase_order_items(id),
         FOREIGN KEY (product_id) REFERENCES products(id)
     ) ENGINE=InnoDB");
+
+    $lineTotalCheck = $conn->query("SHOW COLUMNS FROM purchase_order_items LIKE 'line_total'");
+    $lineTotalColumn = $lineTotalCheck ? $lineTotalCheck->fetch_assoc() : null;
+    if ($lineTotalColumn && stripos((string) ($lineTotalColumn['Extra'] ?? ''), 'GENERATED') !== false) {
+        $conn->query('ALTER TABLE purchase_order_items DROP COLUMN line_total');
+        $conn->query('ALTER TABLE purchase_order_items ADD COLUMN line_total DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER gst_amount');
+        $conn->query('UPDATE purchase_order_items SET line_total = (quantity * unit_price) + gst_amount');
+    }
 }
 
 initializeAccessSchema();
