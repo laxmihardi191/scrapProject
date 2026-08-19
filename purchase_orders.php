@@ -114,10 +114,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $currentUserId = (int) ($_SESSION['user_id'] ?? 0);
             
             // Update the approval workflow record
-            $updateStmt = $conn->prepare('UPDATE po_approval_workflow SET approval_status = ?, approver_id = ?, comments = ?, approved_date = NOW() WHERE po_id = ? AND approval_status = ? AND approver_role_id = ? LIMIT 1');
+            $updateStmt = $conn->prepare('UPDATE po_approval_workflow SET approval_status = ?, approver_id = ?, comments = ?, approved_date = NOW() WHERE po_id = ? AND approval_status = ? AND (approver_role_id = ? OR ? = 1) LIMIT 1');
             $approvalStatus = ($approvalAction === 'approve') ? 'approved' : 'rejected';
             $pendingStatus = 'pending';
-            $updateStmt->bind_param('siissi', $approvalStatus, $currentUserId, $approvalComments, $poId, $pendingStatus, $currentUserRoleId);
+            $updateStmt->bind_param('siissii', $approvalStatus, $currentUserId, $approvalComments, $poId, $pendingStatus, $currentUserRoleId, $currentUserRoleId);
             $updateStmt->execute();
             
             if ($updateStmt->affected_rows > 0) {
