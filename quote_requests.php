@@ -99,13 +99,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $conn) {
             $poStmt->execute();
             $poId = $conn->insert_id;
 
-            $itemStmt = $conn->prepare('SELECT product_id, description, quantity FROM purchase_quote_items WHERE request_id = ? ORDER BY id ASC LIMIT 1');
+            $itemStmt = $conn->prepare('SELECT product_id, description, quantity FROM purchase_quote_items WHERE request_id = ? ORDER BY id ASC');
             $itemStmt->bind_param('i', $quote['request_id']);
             $itemStmt->execute();
-            $item = $itemStmt->get_result()->fetch_assoc();
-            if ($item) {
-                $lineStmt = $conn->prepare('INSERT INTO purchase_order_items (po_id, product_id, description, quantity, unit_price) VALUES (?, NULLIF(?, 0), ?, ?, ?)');
-                $unitPrice = (float) $quote['quoted_total'] / max(1, (float) $item['quantity']);
+            $quoteItems = $itemStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $totalQuantity = array_sum(array_map(static function (array $item): float {
+                return (float) $item['quantity'];
+            }, $quoteItems));
+            $lineStmt = $conn->prepare('INSERT INTO purchase_order_items (po_id, product_id, description, quantity, unit_price) VALUES (?, NULLIF(?, 0), ?, ?, ?)');
+            foreach ($quoteItems as $item) {
+                $unitPrice = (float) $quote['quoted_total'] * ((float) $item['quantity'] / max(1, $totalQuantity)) / max(0.01, (float) $item['quantity']);
                 $lineStmt->bind_param('iisdd', $poId, $item['product_id'], $item['description'], $item['quantity'], $unitPrice);
                 $lineStmt->execute();
             }
