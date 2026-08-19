@@ -283,7 +283,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $insertItem->execute();
     }
 
-    header('Location: purchase_orders.php' . ($supplierIdPost ? '?supplier_id=' . $supplierIdPost : ''));
+    header('Location: purchase_orders.php?edit=' . $targetId);
     exit;
 }
 
