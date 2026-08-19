@@ -252,6 +252,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    $existingApprovalStatus = 'draft';
+    if ($orderId > 0) {
+        $approvalCheck = $conn->prepare('SELECT approval_status FROM purchase_orders WHERE id = ? LIMIT 1');
+        $approvalCheck->bind_param('i', $orderId);
+        $approvalCheck->execute();
+        $existingApproval = $approvalCheck->get_result()->fetch_assoc();
+        $existingApprovalStatus = (string) ($existingApproval['approval_status'] ?? 'draft');
+        if ($existingApprovalStatus === 'pending_approval') {
+            flashMessage('danger', 'This PO is pending approval and cannot be edited until it is approved or rejected.');
+            header('Location: purchase_orders.php?edit=' . $orderId);
+            exit;
+        }
+    }
+
     if ($orderId > 0) {
         $stmt = $conn->prepare('UPDATE purchase_orders SET po_number = ?, supplier_id = ?, po_date = ?, delivery_date = ?, total_amount = ?, status = ?, notes = ? WHERE id = ?');
         $stmt->bind_param('sissdssi', $poNumber, $supplierIdPost, $poDate, $deliveryDate, $lineTotalSum, $status, $notes, $orderId);
@@ -264,6 +278,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->execute();
         $targetId = $conn->insert_id;
         flashMessage('success', 'Purchase Order created successfully.');
+    }
+
+    if ($orderId > 0 && in_array($existingApprovalStatus, ['approved', 'rejected'], true)) {
+        $resetStatus = 'draft';
+        $resetStmt = $conn->prepare('UPDATE purchase_orders SET approval_status = ?, approved_by = NULL, approved_date = NULL WHERE id = ?');
+        $resetStmt->bind_param('si', $resetStatus, $orderId);
+        $resetStmt->execute();
+        $deleteWorkflow = $conn->prepare('DELETE FROM po_approval_workflow WHERE po_id = ?');
+        $deleteWorkflow->bind_param('i', $orderId);
+        $deleteWorkflow->execute();
+        $currentUserId = (int) ($_SESSION['user_id'] ?? 0);
+        $historyAction = 'EDITED_FOR_REAPPROVAL';
+        $historyStmt = $conn->prepare('INSERT INTO po_approval_history (po_id, user_id, action, old_status, new_status) VALUES (?, ?, ?, ?, ?)');
+        $historyStmt->bind_param('iisss', $orderId, $currentUserId, $historyAction, $existingApprovalStatus, $resetStatus);
+        $historyStmt->execute();
+        flashMessage('success', 'PO updated and reset to Draft. Submit it again for PO approval.');
     }
 
     $conn->query('DELETE FROM purchase_order_items WHERE po_id = ' . (int) $targetId);
@@ -422,6 +452,11 @@ if ($products) {
                             </div>
                         </div>
                         <?php endif; ?>
+                        <?php if ($order && in_array(($order['approval_status'] ?? 'draft'), ['approved', 'rejected'], true)): ?>
+                            <div class="field" style="grid-column: 1 / -1; color:#856404; background:#fff3cd; padding:10px; border-radius:6px;">
+                                This PO has been reviewed. Saving changes will reset it to Draft and require PO approval again.
+                            </div>
+                        <?php endif; ?>
                         <div class="field" style="grid-column: 1 / -1;">
                             <label for="notes">Notes</label>
                             <textarea id="notes" name="notes" rows="3"><?= htmlspecialchars($order['notes'] ?? '') ?></textarea>
@@ -571,7 +606,7 @@ if ($products) {
                     <?php endif; ?>
 
                     <div style="margin-top:16px;">
-                        <button type="submit"><?= $order ? 'Update Purchase Order' : 'Add Purchase Order' ?></button>
+                        <button type="submit"><?= $order && in_array(($order['approval_status'] ?? 'draft'), ['approved', 'rejected'], true) ? 'Edit & Resubmit PO' : ($order ? 'Update Purchase Order' : 'Add Purchase Order') ?></button>
                     </div>
                 </form>
             </div>
