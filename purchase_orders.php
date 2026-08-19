@@ -79,9 +79,9 @@ if ($conn && $editId > 0) {
     // Check if current user can approve
     if (($order['approval_status'] ?? 'draft') === 'pending_approval') {
         $currentUserRoleId = (int) ($_SESSION['role_id'] ?? 0);
-        $checkApprovalStmt = $conn->prepare('SELECT id FROM po_approval_workflow WHERE po_id = ? AND approval_status = ? AND approver_role_id = ? LIMIT 1');
+        $checkApprovalStmt = $conn->prepare('SELECT id FROM po_approval_workflow WHERE po_id = ? AND approval_status = ? AND (approver_role_id = ? OR ? = 1) LIMIT 1');
         $pendingStatus = 'pending';
-        $checkApprovalStmt->bind_param('isi', $editId, $pendingStatus, $currentUserRoleId);
+        $checkApprovalStmt->bind_param('isii', $editId, $pendingStatus, $currentUserRoleId, $currentUserRoleId);
         $checkApprovalStmt->execute();
         $canApprove = $checkApprovalStmt->get_result()->num_rows > 0;
     }
