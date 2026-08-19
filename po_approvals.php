@@ -178,7 +178,7 @@ if ($conn) {
                                     <td>INR <?= number_format((float)($po['total_amount'] ?? 0), 2) ?></td>
                                     <td><?= htmlspecialchars($po['approved_date'] ?? $po['created_at']) ?></td>
                                     <td>
-                                        <a class="link-btn" href="purchase_orders.php?edit=<?= (int)$po['id'] ?>">View</a>
+                                        <a class="link-btn" href="goods_receipts.php?po_id=<?= (int)$po['id'] ?>">Create GRN</a>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>

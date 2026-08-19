@@ -144,7 +144,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flashMessage('success', $message_text);
             }
             
-            header('Location: purchase_orders.php?edit=' . $poId);
+            if ($approvalAction === 'approve' && $newApprovalStatus === 'approved') {
+                header('Location: goods_receipts.php?po_id=' . $poId);
+            } else {
+                header('Location: purchase_orders.php?edit=' . $poId);
+            }
             exit;
         }
     }
