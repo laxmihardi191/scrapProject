@@ -212,6 +212,12 @@ function initializeProcurementWorkflowSchema(): void
         FOREIGN KEY (approved_by) REFERENCES users(id)
     ) ENGINE=InnoDB");
 
+    $grnStatusCheck = $conn->query("SHOW COLUMNS FROM goods_receipts LIKE 'status'");
+    $grnStatusColumn = $grnStatusCheck ? $grnStatusCheck->fetch_assoc() : null;
+    if ($grnStatusColumn && strpos((string) ($grnStatusColumn['Type'] ?? ''), "'cancelled'") === false) {
+        $conn->query("ALTER TABLE goods_receipts MODIFY status ENUM('pending_approval','approved','rejected','cancelled') NOT NULL DEFAULT 'pending_approval'");
+    }
+
     $conn->query("CREATE TABLE IF NOT EXISTS goods_receipt_items (
         id INT AUTO_INCREMENT PRIMARY KEY,
         grn_id INT NOT NULL,

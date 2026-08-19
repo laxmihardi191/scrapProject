@@ -104,6 +104,61 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     // Handle approval actions
+    if (isset($_POST['po_lifecycle_action'])) {
+        $poId = (int) ($_POST['po_id'] ?? 0);
+        $lifecycleAction = (string) $_POST['po_lifecycle_action'];
+        if ($currentUserRoleId !== 1 || !in_array($lifecycleAction, ['cancel', 'delete'], true)) {
+            flashMessage('danger', 'Only Admin users can cancel or delete approved purchase orders.');
+        } else {
+            $conn->begin_transaction();
+            try {
+                $poStmt = $conn->prepare("SELECT id, status, approval_status FROM purchase_orders WHERE id = ? FOR UPDATE");
+                $poStmt->bind_param('i', $poId);
+                $poStmt->execute();
+                $poData = $poStmt->get_result()->fetch_assoc();
+                if (!$poData || $poData['approval_status'] !== 'approved' || $poData['status'] === 'cancelled') {
+                    throw new RuntimeException('Only an approved, active PO can be cancelled or deleted.');
+                }
+
+                $grnCheck = $conn->prepare('SELECT COUNT(*) AS grn_count FROM goods_receipts WHERE po_id = ?');
+                $grnCheck->bind_param('i', $poId);
+                $grnCheck->execute();
+                $grnCount = (int) $grnCheck->get_result()->fetch_assoc()['grn_count'];
+                if ($grnCount > 0) {
+                    throw new RuntimeException('This PO has GRN history. Cancel or delete the GRN first, then cancel or delete the PO.');
+                }
+
+                if ($lifecycleAction === 'cancel') {
+                    $cancelledStatus = 'cancelled';
+                    $cancelStmt = $conn->prepare('UPDATE purchase_orders SET status = ? WHERE id = ?');
+                    $cancelStmt->bind_param('si', $cancelledStatus, $poId);
+                    $cancelStmt->execute();
+                    flashMessage('success', 'Approved PO cancelled.');
+                } else {
+                    $deleteHistory = $conn->prepare('DELETE FROM po_approval_history WHERE po_id = ?');
+                    $deleteHistory->bind_param('i', $poId);
+                    $deleteHistory->execute();
+                    $deleteWorkflow = $conn->prepare('DELETE FROM po_approval_workflow WHERE po_id = ?');
+                    $deleteWorkflow->bind_param('i', $poId);
+                    $deleteWorkflow->execute();
+                    $deleteItems = $conn->prepare('DELETE FROM purchase_order_items WHERE po_id = ?');
+                    $deleteItems->bind_param('i', $poId);
+                    $deleteItems->execute();
+                    $deletePo = $conn->prepare('DELETE FROM purchase_orders WHERE id = ?');
+                    $deletePo->bind_param('i', $poId);
+                    $deletePo->execute();
+                    flashMessage('success', 'Approved PO deleted.');
+                }
+                $conn->commit();
+            } catch (Throwable $exception) {
+                $conn->rollback();
+                flashMessage('danger', $exception->getMessage());
+            }
+        }
+        header('Location: purchase_orders.php');
+        exit;
+    }
+
     if (isset($_POST['approve_po'])) {
         $poId = isset($_POST['po_id']) ? (int) $_POST['po_id'] : 0;
         $approvalComments = trim((string) ($_POST['approval_comments'] ?? ''));
@@ -641,6 +696,16 @@ if ($products) {
                                     <td><span class="badge badge-<?= htmlspecialchars($row['approval_status'] ?? 'draft') ?>"><?= ucfirst(str_replace('_', ' ', htmlspecialchars($row['approval_status'] ?? 'draft'))) ?></span></td>
                                     <td>
                                         <a class="link-btn" href="purchase_orders.php?edit=<?= (int)$row['id'] ?>">Edit</a>
+                                        <?php if (($row['approval_status'] ?? '') === 'approved' && $row['status'] !== 'cancelled' && (int) ($_SESSION['role_id'] ?? 0) === 1): ?>
+                                            <form method="post" style="display:inline; margin-left:4px;" onsubmit="return confirm('Cancel this approved PO?');">
+                                                <input type="hidden" name="po_id" value="<?= (int)$row['id'] ?>">
+                                                <button type="submit" name="po_lifecycle_action" value="cancel" class="mini-btn">Cancel</button>
+                                            </form>
+                                            <form method="post" style="display:inline; margin-left:4px;" onsubmit="return confirm('Delete this approved PO permanently?');">
+                                                <input type="hidden" name="po_id" value="<?= (int)$row['id'] ?>">
+                                                <button type="submit" name="po_lifecycle_action" value="delete" class="mini-btn" style="background:#a63b3b; color:#fff;">Delete</button>
+                                            </form>
+                                        <?php endif; ?>
                                     </td>
                                 </tr>
                             <?php endwhile; ?>

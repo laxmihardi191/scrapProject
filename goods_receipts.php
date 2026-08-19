@@ -162,6 +162,62 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $conn) {
         header('Location: goods_receipts.php');
         exit;
     }
+
+    if ($action === 'cancel_grn' || $action === 'delete_grn') {
+        $grnId = (int) ($_POST['grn_id'] ?? 0);
+        if ($currentRoleId !== 1) {
+            flashMessage('danger', 'Only Admin users can cancel or delete approved GRNs.');
+        } else {
+            $conn->begin_transaction();
+            try {
+                $grnStmt = $conn->prepare('SELECT id, po_id, status FROM goods_receipts WHERE id = ? FOR UPDATE');
+                $grnStmt->bind_param('i', $grnId);
+                $grnStmt->execute();
+                $grn = $grnStmt->get_result()->fetch_assoc();
+                if (!$grn || $grn['status'] !== 'approved') {
+                    throw new RuntimeException('Only an approved GRN can be cancelled or deleted.');
+                }
+
+                $itemsStmt = $conn->prepare('SELECT product_id, accepted_quantity FROM goods_receipt_items WHERE grn_id = ?');
+                $itemsStmt->bind_param('i', $grnId);
+                $itemsStmt->execute();
+                $itemsResult = $itemsStmt->get_result();
+                $stockStmt = $conn->prepare('UPDATE products SET current_stock = current_stock - ? WHERE id = ?');
+                while ($item = $itemsResult->fetch_assoc()) {
+                    $accepted = (float) $item['accepted_quantity'];
+                    $productId = (int) ($item['product_id'] ?? 0);
+                    if ($productId > 0 && $accepted > 0) {
+                        $stockStmt->bind_param('di', $accepted, $productId);
+                        $stockStmt->execute();
+                    }
+                }
+
+                $poStatus = 'confirmed';
+                $poStmt = $conn->prepare("UPDATE purchase_orders SET status = ? WHERE id = ? AND status = 'received'");
+                $poStmt->bind_param('si', $poStatus, $grn['po_id']);
+                $poStmt->execute();
+
+                if ($action === 'delete_grn') {
+                    $deleteStmt = $conn->prepare('DELETE FROM goods_receipts WHERE id = ?');
+                    $deleteStmt->bind_param('i', $grnId);
+                    $deleteStmt->execute();
+                    flashMessage('success', 'Approved GRN deleted and its stock was reversed.');
+                } else {
+                    $cancelledStatus = 'cancelled';
+                    $cancelStmt = $conn->prepare('UPDATE goods_receipts SET status = ?, approved_by = ?, approved_at = NOW() WHERE id = ?');
+                    $cancelStmt->bind_param('sii', $cancelledStatus, $currentUserId, $grnId);
+                    $cancelStmt->execute();
+                    flashMessage('success', 'Approved GRN cancelled and its stock was reversed.');
+                }
+                $conn->commit();
+            } catch (Throwable $exception) {
+                $conn->rollback();
+                flashMessage('danger', 'GRN action failed: ' . $exception->getMessage());
+            }
+        }
+        header('Location: goods_receipts.php');
+        exit;
+    }
 }
 
 if ($conn && $editGrnId > 0) {
@@ -196,6 +252,7 @@ $approvedPos = $conn ? $conn->query("SELECT po.id, po.po_number, s.name AS suppl
 $approvedPoList = $conn ? $conn->query("SELECT po.id, po.po_number, s.name AS supplier_name FROM purchase_orders po JOIN suppliers s ON s.id = po.supplier_id WHERE po.approval_status = 'approved' AND po.status <> 'cancelled' ORDER BY po.id DESC") : null;
 $grns = $conn ? $conn->query('SELECT grn.*, po.po_number, s.name AS supplier_name, u.full_name AS approver_name FROM goods_receipts grn JOIN purchase_orders po ON po.id = grn.po_id JOIN suppliers s ON s.id = po.supplier_id LEFT JOIN users u ON u.id = grn.approved_by ORDER BY grn.id DESC') : null;
 $approvedGrns = $conn ? $conn->query("SELECT grn.id, grn.grn_number, grn.receipt_date, po.po_number, s.name AS supplier_name FROM goods_receipts grn JOIN purchase_orders po ON po.id = grn.po_id JOIN suppliers s ON s.id = po.supplier_id WHERE grn.status = 'approved' ORDER BY grn.id DESC") : null;
+$approvedGrnActions = $conn ? $conn->query("SELECT grn.id, grn.grn_number, grn.receipt_date, po.po_number, s.name AS supplier_name FROM goods_receipts grn JOIN purchase_orders po ON po.id = grn.po_id JOIN suppliers s ON s.id = po.supplier_id WHERE grn.status = 'approved' ORDER BY grn.id DESC") : null;
 ?>
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Goods Receipts</title>
@@ -206,4 +263,5 @@ $approvedGrns = $conn ? $conn->query("SELECT grn.id, grn.grn_number, grn.receipt
 <div class="panel"><h2>Approved POs Available for GRN</h2><table><thead><tr><th>PO Number</th><th>Supplier</th><th>Action</th></tr></thead><tbody><?php if($approvedPoList && $approvedPoList->num_rows): while($po=$approvedPoList->fetch_assoc()): ?><tr><td><?= htmlspecialchars($po['po_number']) ?></td><td><?= htmlspecialchars($po['supplier_name']) ?></td><td><a class="button-link" href="goods_receipts.php?po_id=<?= (int)$po['id'] ?>">Log Receipt</a></td></tr><?php endwhile; else: ?><tr><td colspan="3">No approved POs are waiting for receipt.</td></tr><?php endif; ?></tbody></table></div>
 <div class="panel"><h2>GRN Approval</h2><table><thead><tr><th>GRN</th><th>PO</th><th>Supplier</th><th>Status</th><th>Review</th></tr></thead><tbody><?php if($grns && $grns->num_rows): while($grn=$grns->fetch_assoc()): ?><tr><td><?= htmlspecialchars($grn['grn_number']) ?></td><td><?= htmlspecialchars($grn['po_number']) ?></td><td><?= htmlspecialchars($grn['supplier_name']) ?></td><td><span class="badge badge-<?= htmlspecialchars($grn['status']) ?>"><?= ucfirst(str_replace('_',' ',htmlspecialchars($grn['status']))) ?></span></td><td><?php if($grn['status']==='pending_approval' && in_array($currentRoleId,[1,2],true)): ?><form method="post" style="display:flex;gap:6px"><input type="hidden" name="action" value="review_grn"><input type="hidden" name="grn_id" value="<?= (int)$grn['id'] ?>"><button name="decision" value="approved">Approve</button><button name="decision" value="rejected" style="background:#a63b3b">Reject</button></form><?php else: ?><?= htmlspecialchars($grn['approver_name'] ?? '-') ?><?php endif; ?></td></tr><?php endwhile; else: ?><tr><td colspan="5">No GRNs logged yet.</td></tr><?php endif; ?></tbody></table></div>
 <div class="panel"><h2>Approved GRNs</h2><p class="muted">Edit a posted GRN to reverse its stock and send the revised receipt through GRN approval again.</p><table><thead><tr><th>GRN</th><th>PO</th><th>Supplier</th><th>Date</th><th>Action</th></tr></thead><tbody><?php if($approvedGrns && $approvedGrns->num_rows): while($approvedGrn=$approvedGrns->fetch_assoc()): ?><tr><td><?= htmlspecialchars($approvedGrn['grn_number']) ?></td><td><?= htmlspecialchars($approvedGrn['po_number']) ?></td><td><?= htmlspecialchars($approvedGrn['supplier_name']) ?></td><td><?= htmlspecialchars($approvedGrn['receipt_date']) ?></td><td><a class="button-link" href="grn_edit.php?id=<?= (int)$approvedGrn['id'] ?>">Edit &amp; Resubmit</a></td></tr><?php endwhile; else: ?><tr><td colspan="5">No approved GRNs available for editing.</td></tr><?php endif; ?></tbody></table></div>
+<div class="panel"><h2>Approved GRN Actions</h2><p class="muted">Cancelling or deleting an approved GRN reverses its accepted stock. Deleting the related PO requires the GRN to be deleted first.</p><table><thead><tr><th>GRN</th><th>PO</th><th>Supplier</th><th>Actions</th></tr></thead><tbody><?php if($approvedGrnActions && $approvedGrnActions->num_rows): while($actionGrn=$approvedGrnActions->fetch_assoc()): ?><tr><td><?= htmlspecialchars($actionGrn['grn_number']) ?></td><td><?= htmlspecialchars($actionGrn['po_number']) ?></td><td><?= htmlspecialchars($actionGrn['supplier_name']) ?></td><td><a class="button-link" href="grn_edit.php?id=<?= (int)$actionGrn['id'] ?>">Edit</a> <form method="post" style="display:inline" onsubmit="return confirm('Cancel this approved GRN? Stock will be reversed.');"><input type="hidden" name="action" value="cancel_grn"><input type="hidden" name="grn_id" value="<?= (int)$actionGrn['id'] ?>"><button type="submit">Cancel</button></form> <form method="post" style="display:inline" onsubmit="return confirm('Delete this approved GRN permanently? Stock will be reversed.');"><input type="hidden" name="action" value="delete_grn"><input type="hidden" name="grn_id" value="<?= (int)$actionGrn['id'] ?>"><button type="submit" style="background:#a63b3b">Delete</button></form></td></tr><?php endwhile; else: ?><tr><td colspan="4">No approved GRNs available.</td></tr><?php endif; ?></tbody></table></div>
 </main></div></body></html>
