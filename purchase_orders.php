@@ -253,7 +253,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flashMessage('success', 'Purchase Order updated successfully.');
     } else {
         $stmt = $conn->prepare('INSERT INTO purchase_orders (po_number, supplier_id, po_date, delivery_date, total_amount, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?)');
-        $stmt->bind_param('sisdss', $poNumber, $supplierIdPost, $poDate, $deliveryDate, $lineTotalSum, $status, $notes);
+        $stmt->bind_param('sisdsss', $poNumber, $supplierIdPost, $poDate, $deliveryDate, $lineTotalSum, $status, $notes);
         $stmt->execute();
         $targetId = $conn->insert_id;
         flashMessage('success', 'Purchase Order created successfully.');

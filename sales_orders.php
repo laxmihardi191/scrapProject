@@ -124,7 +124,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flashMessage('success', 'Sales Order updated successfully.');
     } else {
         $stmt = $conn->prepare('INSERT INTO sales_orders (so_number, customer_id, so_date, delivery_date, total_amount, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?)');
-        $stmt->bind_param('sisdss', $soNumber, $customerIdPost, $soDate, $deliveryDate, $lineTotalSum, $status, $notes);
+        $stmt->bind_param('sisdsss', $soNumber, $customerIdPost, $soDate, $deliveryDate, $lineTotalSum, $status, $notes);
         $stmt->execute();
         $targetId = $conn->insert_id;
         flashMessage('success', 'Sales Order created successfully.');
