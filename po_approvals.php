@@ -18,12 +18,12 @@ if ($conn) {
         FROM purchase_orders po
         LEFT JOIN suppliers s ON s.id = po.supplier_id
         LEFT JOIN po_approval_workflow paw ON paw.po_id = po.id
-        WHERE po.approval_status = ? AND paw.approver_role_id = ? AND paw.approval_status = ?
+        WHERE po.approval_status = ? AND (paw.approver_role_id = ? OR ? = 1) AND paw.approval_status = ?
         ORDER BY po.created_at DESC
     ');
     $pendingApprovalStatus = 'pending_approval';
     $pendingWorkflowStatus = 'pending';
-    $pendingStmt->bind_param('sss', $pendingApprovalStatus, $currentUserRoleId, $pendingWorkflowStatus);
+    $pendingStmt->bind_param('siis', $pendingApprovalStatus, $currentUserRoleId, $currentUserRoleId, $pendingWorkflowStatus);
     $pendingStmt->execute();
     $pendingApprovals = $pendingStmt->get_result()->fetch_all(MYSQLI_ASSOC);
 
