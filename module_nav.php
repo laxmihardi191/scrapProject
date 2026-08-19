@@ -13,6 +13,7 @@ $moduleLinks = [
     'purchase_orders.php' => ['module' => 'suppliers', 'label' => 'Purchase Orders', 'group' => 'Procurement'],
     'po_approvals.php' => ['module' => 'suppliers', 'label' => 'PO Approvals', 'group' => 'Procurement'],
     'goods_receipts.php' => ['module' => 'products', 'label' => 'Goods Receipts (GRN)', 'group' => 'Inventory'],
+    'inventory_stock.php' => ['module' => 'products', 'label' => 'Stock by Category', 'group' => 'Inventory'],
     'purchases.php' => ['module' => 'purchases', 'label' => 'Purchases', 'group' => 'Purchase'],
     'expenses.php' => ['module' => 'expenses', 'label' => 'Expenses', 'group' => 'Accounts'],
     'journal_entries.php' => ['module' => 'expenses', 'label' => 'Journal Entries', 'group' => 'Accounts'],
